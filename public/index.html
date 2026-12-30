@@ -35,6 +35,7 @@ a small{display:block;color:var(--mute);font-weight:400}
 [hidden]{display:none!important}
 .row{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:8px}
 .row b{display:block}
+#priv input,#priv button{margin-top:8px}
 </style>
 </head>
 <body>
@@ -51,12 +52,13 @@ a small{display:block;color:var(--mute);font-weight:400}
 <label id="ln" hidden>Số đêm ở lại<input type="number" id="n" min="1" max="30" value="2"></label>
 <label>Số người lớn<input type="number" id="p" min="1" max="9" value="1"></label>
 <label class="full check"><input type="checkbox" id="home"> Chỉ tìm homestay, căn hộ</label>
-<label>Phí đại lý mỗi khách, mỗi chiều (₫)<input type="number" id="fee" min="0" step="10000" value="50000"></label>
-<label>Phí đại lý thêm (%)<input type="number" id="pct" min="0" step="0.5" value="0"></label>
 <button class="full">Tìm vé và chỗ ở</button>
 </form>
 <p id="err" role="alert" hidden></p>
 <div id="live" aria-live="polite"></div>
+<div id="priv"><h2>Đại lý tư nhân</h2><div class="links"><a id="map" target="_blank" rel="noopener" href="#">Tìm đại lý vé máy bay quanh nơi đi<small>Mở Google Maps</small></a></div>
+<p>Lưu đại lý quen để gửi yêu cầu báo giá qua Zalo.</p>
+<input id="an" placeholder="Tên đại lý" aria-label="Tên đại lý"><input id="ap" type="tel" placeholder="Số Zalo" aria-label="Số Zalo"><button type="button" id="aadd">Lưu đại lý</button><div id="al"></div></div>
 <div id="out" aria-live="polite"></div>
 </main>
 <script>
@@ -112,7 +114,14 @@ $("out").innerHTML='<div class="board"><b>'+F+' '+(r?"⇄":"→")+' '+c[0]+'</b>
 +(g=>g?link("https://www.agoda.com/search?city="+g+"&checkIn="+a+"&checkOut="+out+"&los="+Math.round((new Date(out)-new Date(a))/864e5)+"&adults="+p+"&rooms=1&sort=priceLowToHigh","Agoda","Đã gắn nơi đến và ngày"):link("https://www.agoda.com/?textToSearch="+city+"&checkIn="+a+"&checkOut="+out+"&los="+Math.round((new Date(out)-new Date(a))/864e5)+"&adults="+p+"&rooms=1","Agoda","Kiểm tra nơi đến, ngày rồi bấm Tìm trên Agoda"))(AG[c[0]])
 +(g=>g?link("https://www.traveloka.com/vi-vn/hotel/search?spec="+a.split("-").reverse().join("-")+"."+out.split("-").reverse().join("-")+"."+Math.round((new Date(out)-new Date(a))/864e5)+".1.HOTEL_GEO."+g+"."+city+"."+p,"Traveloka khách sạn","Đã gắn nơi đến và ngày"):link("https://www.traveloka.com/vi-vn/hotel","Traveloka khách sạn","Nơi này chưa điền sẵn được: chọn "+c[1]+" và ngày trên Traveloka"))(GEO[c[0]])
 +link("https://www.airbnb.com.vn/s/"+city+"/homes?"+dates+"&adults="+p,"Airbnb","Homestay, căn hộ theo ngày")
-+'</div>';
++'</div>'
++Object.entries({
+"Đại lý vé máy bay":[["Trip.com","https://vn.trip.com/flights/"],["Abay","https://www.abay.vn"],["Mytour vé máy bay","https://mytour.vn"]],
+"Đại lý khách sạn":[["Trip.com khách sạn","https://vn.trip.com/hotels/"],["iVIVU","https://www.ivivu.com"],["Mytour","https://mytour.vn"]],
+"Xe khách và tàu hỏa":[["Vexere","https://vexere.com"],["Đường sắt Việt Nam","https://dsvn.vn"]],
+"Thuê xe":[["Rentalcars","https://www.rentalcars.com"]],
+"Tour và vé tham quan":[["Klook","https://www.klook.com/vi/"],["KKday","https://www.kkday.com/vi"]]
+}).map(([t,l])=>'<h2>'+t+'</h2><div class="links">'+l.map(x=>link(x[1],x[0],"Mở trang chủ, tự nhập "+c[1]+" và ngày")).join("")+'</div>').join("");
 };
 const esc=v=>String(v??"").replace(/[&<>"]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[x]));
 const money=n=>Math.round(n).toLocaleString("vi-VN")+" ₫";
@@ -121,23 +130,31 @@ let turn=0,last=null;
 const info=f=>esc(f.airline)+" "+esc(f.number)+", "+esc(f.depart)+" đến "+esc(f.arrive)+", "+(f.stops?f.stops+" điểm dừng":"bay thẳng");
 function draw(){
 if(!last)return;
-const {d,r,p,t1,t2}=last;
-const fee=Math.max(0,+$("fee").value||0),pct=Math.max(0,+$("pct").value||0),legs=r?2:1;
-const agent=v=>v*(1+pct/100)+fee*p*legs;
+const {d,r,p,t1,t2,from,to,city,a,b,out}=last;
+const gf="https://www.google.com/travel/flights?hl=vi&curr=VND&q="+encodeURIComponent("Flights from "+from+" to "+to+" on "+a+(r?" through "+b:" one way"));
+const dm=x=>{const [y,m,n]=x.split("-");return +n+"-"+ +m+"-"+y};
+const tv="https://www.traveloka.com/vi-vn/flight/"+(r?"fulltwosearch":"fullsearch")+"?ap="+from+"."+to+"&dt="+dm(a)+"."+(r?dm(b):"NA")+"&ps="+p+".0.0&sc=ECONOMY";
+const go2=(url,text)=>'<a target="_blank" rel="noopener" href="'+esc(url)+'" style="display:inline;border:0;padding:0;background:none;text-decoration:underline">'+text+' ↗</a>';
+const room=h=>/^https:/.test(h.link)&&!/^https:\/\/(www\.)?agoda\.com\/?$/.test(h.link)?h.link:"https://www.booking.com/searchresults.html?ss="+encodeURIComponent(h.name+" "+city)+"&checkin="+a+"&checkout="+out+"&group_adults="+p+"&no_rooms=1";
 const late=(x,t)=>x.list.filter(f=>f.depart.slice(11)>=(t||"00:00"));
 const go=late(d.go,t1),back=r?late(d.back,t2):[];
 let trips=r?go.flatMap(g=>back.filter(h=>h.depart>g.arrive).map(h=>({price:g.price+h.price,legs:[g,h]}))):go.map(g=>({price:g.price,legs:[g]}));
 trips=trips.sort((x,y)=>x.price-y.price).slice(0,10);
 const errs=[d.go.error,r&&d.back.error,d.stay.error].filter(Boolean);
-const rows=fn=>trips.length?trips.map((t,i)=>'<div class="row"><b>'+(i+1)+". "+money(fn(t.price))+'</b>'+t.legs.map((f,k)=>(r?(k?"Về: ":"Đi: "):"")+info(f)).join("<br>")+"</div>").join(""):"<p>Không có chuyến phù hợp với ngày và giờ đã chọn.</p>";
+const rows=(fn,url,where)=>trips.length?trips.map((t,i)=>'<div class="row"><b>'+(i+1)+". "+go2(url,money(fn(t.price))+" · "+where)+'</b>'+t.legs.map((f,k)=>(r?(k?"Về: ":"Đi: "):"")+info(f)).join("<br>")+"</div>").join(""):"<p>Không có chuyến phù hợp với ngày và giờ đã chọn.</p>";
 const stay=d.stay.list;
-const sum=trips.length&&stay.length?'<div class="board">Rẻ nhất gồm vé và chỗ ở<br>Mua trực tiếp: <b>'+money(trips[0].price+stay[0].price)+'</b><br>Qua đại lý: <b>'+money(agent(trips[0].price)+stay[0].price)+'</b></div>':"";
-$("live").innerHTML=errs.map(x=>"<p>Lỗi: "+esc(x)+"</p>").join("")+sum
-+"<h2>1. Giá vé gốc"+(r?" khứ hồi":"")+"</h2>"+rows(v=>v)
-+"<h2>2. Giá qua đại lý (ước tính theo phí bạn nhập)</h2>"+rows(agent)
-+"<h2>3. Chỗ ở</h2>"+(stay.length?stay.map(h=>'<div class="row"><b>'+money(h.price)+" cả kỳ</b>"+esc(h.name)+(h.rating?", "+esc(h.rating)+"/5":"")+(/^https:/.test(h.link)?'<br><u><a href="'+esc(h.link)+'" target="_blank" rel="noopener" style="display:inline;border:0;padding:0">Xem chỗ ở</a></u>':"")+"</div>").join(""):"<p>Không có chỗ ở phù hợp.</p>");
+const seller=o=>{
+const label=esc(o.name)+": "+money(o.price);
+if(!/^https:/.test(o.url||""))return "<div>"+label+"</div>";
+const inputs=[...new URLSearchParams(o.data||"")].map(([k,v])=>'<input type="hidden" name="'+esc(k)+'" value="'+esc(v)+'">').join("");
+return '<form method="'+(o.data?"post":"get")+'" action="'+esc(o.url)+'" target="_blank" style="display:block;margin-top:8px">'+inputs+'<button>'+label+' ↗</button></form>';
+};
+const agency=(title,x)=>'<div class="row"><b>'+title+"</b>"+(x.flight?esc(x.flight.airline)+" "+esc(x.flight.number)+", "+esc(x.flight.depart):"")+(x.error?"<p>Lỗi: "+esc(x.error)+"</p>":x.list.length?x.list.map(seller).join(""):"<p>Chưa có nơi bán nào được trả về.</p>")+"</div>";
+$("live").innerHTML=errs.map(x=>"<p>Lỗi: "+esc(x)+"</p>").join("")
++"<h2>1. Giá vé gốc"+(r?" khứ hồi":"")+"</h2>"+rows(v=>v,gf,"Google Flights")
++"<h2>2. Vé qua đại lý, giá thấp trước</h2>"+agency("Chiều đi",d.agGo||{list:[]})+(r?agency("Chiều về",d.agBack||{list:[]}):"")
++"<h2>3. Chỗ ở</h2>"+(stay.length?stay.map(h=>'<div class="row"><b>'+go2(room(h),money(h.price)+" cả kỳ")+"</b>"+esc(h.name)+(h.rating?", "+esc(h.rating)+"/5":"")+"</div>").join(""):"<p>Không có chỗ ở phù hợp.</p>");
 }
-$("fee").oninput=$("pct").oninput=draw;
 $("f").onsubmit=async e=>{
 links(e);const my=++turn;last=null;$("live").innerHTML="";
 if(!$("out").innerHTML)return;
@@ -145,12 +162,30 @@ const r=$("rt").checked,c=P.find(x=>x[0]===$("to").value),a=$("d1").value,b=r?$(
 const out=r?(b===a?add(a,1):b):add(a,n);
 $("live").innerHTML="<p>Đang tìm vé và chỗ ở...</p>";
 try{
-const res=await fetch("/.netlify/functions/search?"+new URLSearchParams({from:$("from").value,to:c[0],city:c[2],a,b,out,p,home:$("home").checked?1:0}));
+const res=await fetch("/.netlify/functions/search?"+new URLSearchParams({from:$("from").value,to:c[0],city:c[2],a,b,out,p,t1,t2,home:$("home").checked?1:0}));
 const d=await res.json();if(my!==turn)return;
 if(d.error)throw new Error(d.error);
-last={d,r,p,t1,t2};draw();
+last={d,r,p,t1,t2,from:$("from").value,to:c[0],city:c[2],a,b,out};draw();
 }catch(err){if(my===turn)$("live").innerHTML="<p>Không tìm được: "+esc(err.message)+"</p>"}
 };
+let ag=[];
+try{ag=JSON.parse(localStorage.getItem("agents"))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem("agents",JSON.stringify(ag))}catch(e){}};
+const request=()=>"Nhờ báo giá vé "+($("rt").checked?"khứ hồi ":"một chiều ")+$("from").value+" đi "+$("to").value+", ngày đi "+vn($("d1").value)+($("rt").checked?", ngày về "+vn($("d2").value):"")+", "+$("p").value+" người lớn.";
+const mapUrl=()=>{$("map").href="https://www.google.com/maps/search/"+encodeURIComponent("đại lý vé máy bay "+P.find(x=>x[0]===$("from").value)[1])};
+function list(){
+$("al").innerHTML="";
+ag.forEach((x,k)=>{
+const row=document.createElement("div");row.className="row";
+const b=document.createElement("b");b.textContent=x.n+" · "+x.p;
+const send=document.createElement("button");send.type="button";send.textContent="Chép yêu cầu và mở Zalo";
+send.onclick=()=>{navigator.clipboard?.writeText(request()).catch(()=>{});window.open("https://zalo.me/"+x.p,"_blank","noopener")};
+const del=document.createElement("button");del.type="button";del.textContent="Xóa";del.onclick=()=>{ag.splice(k,1);save();list()};
+row.append(b,send,del);$("al").append(row);
+});
+}
+$("aadd").onclick=()=>{const n=$("an").value.trim(),p=$("ap").value.replace(/\D/g,"");if(!n||p.length<9)return;ag.push({n,p});save();$("an").value=$("ap").value="";list()};
+$("from").addEventListener("change",mapUrl);mapUrl();list();
 </script>
 </body>
 </html>
